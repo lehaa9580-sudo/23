@@ -7,18 +7,18 @@ const DEFAULT_THREADS = [
     uid: 1,
     date: '16 Dec 2026',
     posts: [
-      { author: 'леха', uid: 1, date: '16 Dec 2026', text: 'Updated resolver logic, improved menu performance and fixed minor visual bugs.' },
-      { author: 'киря', uid: 2, date: '16 Dec 2026', text: 'Loader updated, no need to redownload.' }
+      { author: 'esoterik', uid: 1, date: '16 Dec 2026', text: 'Updated resolver logic, improved menu performance and fixed minor visual bugs.' },
+      { author: 'Wish', uid: 2, date: '16 Dec 2026', text: 'Loader updated, no need to redownload.' }
     ]
   },
   {
     id: 2,
     title: 'Share your Lua scripts & Configs',
-    author: 'киря',
+    author: 'Wish',
     uid: 2,
     date: '15 Dec 2026',
     posts: [
-      { author: 'киря', uid: 2, date: '15 Dec 2026', text: 'Post your custom Lua scripts and rage/legit configurations in this thread.' }
+      { author: 'Wish', uid: 2, date: '15 Dec 2026', text: 'Post your custom Lua scripts and rage/legit configurations in this thread.' }
     ]
   }
 ];
@@ -90,10 +90,9 @@ function handleRegister(e) {
   if (!inviteObj) {
     return showAlert('alert-register', 'Invalid or already used invitation code.', true);
   }
-  
-    inviteObj.used = true;
-    saveInvites(invites);
-  }
+
+  inviteObj.used = true;
+  saveInvites(invites);
 
   const newUser = { uid: 14821 + users.length, username: username, password: password, invitedBy: inviteObj.creator };
   users.push(newUser);
