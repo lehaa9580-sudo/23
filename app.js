@@ -390,5 +390,64 @@ async function updateUI() {
     switchTab('login');
   }
 }
+async function updateUI() {
+  await initDatabase();
+  await updateTotalUsers();
+  const sessionUser = JSON.parse(localStorage.getItem('gs_current_user'));
+  const navGuest = document.getElementById('nav-guest');
+  const navUser = document.getElementById('nav-user');
+  const navAdmin = document.getElementById('nav-admin');
+  const footerUid = document.getElementById('footer-uid');
+
+  if (sessionUser) {
+    try {
+      const currentUser = await fbGet('/users/' + sessionUser.uid);
+      if (!currentUser) {
+        localStorage.removeItem('gs_current_user');
+        return updateUI();
+      }
+      localStorage.setItem('gs_current_user', JSON.stringify(currentUser));
+
+      if (navGuest) navGuest.style.display = 'none';
+      if (navUser) navUser.style.display = 'flex';
+      if (navAdmin) navAdmin.style.display = currentUser.is_admin ? 'inline' : 'none';
+
+      document.getElementById('prof-name').textContent = currentUser.username;
+      document.getElementById('prof-uid').textContent = '#' + currentUser.uid;
+      document.getElementById('prof-inviter').textContent = currentUser.invited_by || 'System';
+
+      const profSub = document.getElementById('prof-sub');
+      if (profSub) {
+        profSub.textContent = currentUser.has_sub ? 'ACTIVE (Lifetime)' : 'No Sub';
+        profSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
+      }
+
+      const sideSub = document.getElementById('side-sub');
+      if (sideSub) {
+        sideSub.textContent = currentUser.has_sub ? 'Active' : 'None';
+        sideSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
+      }
+
+      document.getElementById('side-name').textContent = currentUser.username;
+      document.getElementById('side-uid').textContent = '#' + currentUser.uid;
+      if (footerUid) footerUid.textContent = 'UID: #' + currentUser.uid + ' (' + currentUser.username + ')';
+
+      renderInvites();
+      renderThreads();
+      renderAdminUsers();
+      switchTab('forum');
+    } catch (e) {
+      localStorage.removeItem('gs_current_user');
+      switchTab('login');
+    }
+  } else {
+    if (navGuest) navGuest.style.display = 'flex';
+    if (navUser) navUser.style.display = 'none';
+    if (navAdmin) navAdmin.style.display = 'none';
+    if (footerUid) footerUid.textContent = 'Guest Session';
+    switchTab('login');
+  }
+}
 
 updateUI();
+
