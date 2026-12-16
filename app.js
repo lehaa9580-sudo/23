@@ -274,19 +274,48 @@ async function replyThread(e) {
 
 async function generateInvite() {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
-  if (!currentUser) return;
+  if (!currentUser) return alert('Сначала войдите в аккаунт.');
+
   const part = () => Math.random().toString(36).substring(2, 6).toUpperCase();
   const code = 'GS-' + part() + '-' + part() + '-' + part();
 
-  await fbPut('/invites/' + code, { code: code, used: false, creator: currentUser.username });
-  renderInvites();
+  try {
+    await fbPut('/invites/' + code, {
+      code: code,
+      used: false,
+      creator: currentUser.username
+    });
+    await renderInvites();
+  } catch (err) {
+    alert('Ошибка создания инвайта: ' + err.message);
+  }
 }
 
 async function renderInvites() {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
   const container = document.getElementById('invites-container');
-  const invitesObj = (await fbGet('/invites')) || {};
-  const invites = Object.values(invitesObj).filter(i => i && i.creator === currentUser.username);
+  if (!currentUser || !container) return;
+
+  try {
+    const invitesObj = (await fbGet('/invites')) || {};
+    const allInvites = Array.isArray(invitesObj) ? invitesObj : Object.values(invitesObj);
+    const invites = allInvites.filter(i => i && i.code && i.creator === currentUser.username);
+
+    if (invites.length === 0) {
+      container.innerHTML = '<div class="hint-text" style="margin-top:8px;">Нет созданных инвайтов.</div>';
+      return;
+    }
+
+    container.innerHTML = invites.map(inv => {
+      const color = inv.used ? '#666' : '#95b806';
+      const status = inv.used ? 'USED' : 'AVAILABLE (click to copy)';
+      return '<div class="invite-item" style="cursor:pointer;" onclick="navigator.clipboard.writeText(\'' + inv.code + '\'); alert(\'Скопировано: ' + inv.code + '\')"><span style="color:' + color + '">' + inv.code + '</span><span>' + status + '</span></div>';
+    }).join('');
+  } catch (err) {
+    container.innerHTML = '<div class="hint-text" style="color:#d9534f;">Ошибка загрузки инвайтов: ' + err.message + '</div>';
+  }
+}
+
 
   if (invites.length === 0) {
     container.innerHTML = '<div class="hint-text" style="margin-top:8px;">Нет созданных инвайтов.</div>';
