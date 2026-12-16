@@ -1,6 +1,8 @@
-const SUPABASE_URL = 'https://supabase.co';
+const PROJECT_ID = 'dluvtiflmqatzxhjwvgs';
+const SUPABASE_URL = 'https://' + PROJECT_ID + '.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_tHCqrUoHft3fRdfjDQqW9Q_y482zz-y';
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
 
 let activeThreadId = null;
 
