@@ -63,11 +63,14 @@
         <a data-tab="register" onclick="switchTab('register')">Register</a>
         <a data-tab="status" onclick="switchTab('status')">Status</a>
       </nav>
-      <nav class="gs-nav" id="nav-user" style="display: none;">
+            <nav class="gs-nav" id="nav-user" style="display: none;">
         <a class="active" data-tab="forum" onclick="switchTab('forum')">Forum</a>
         <a data-tab="dashboard" onclick="switchTab('dashboard')">Profile</a>
+        <a id="nav-admin" data-tab="admin" style="display: none; color: #d9534f;" onclick="switchTab('admin')">Admin</a>
         <a data-tab="status" onclick="switchTab('status')">Status</a>
         <a onclick="logoutUser()">Logout</a>
+      </nav>
+
       </nav>
     </header>
     <main class="gs-content">
