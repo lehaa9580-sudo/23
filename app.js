@@ -289,7 +289,7 @@ async function generateInvite() {
   } catch (err) {
     alert('Ошибка создания инвайта: ' + err.message);
   }
-}
+
 
 async function renderInvites() {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
