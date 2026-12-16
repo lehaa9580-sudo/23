@@ -1,5 +1,4 @@
-const FB_HOST = 'https://firebaseio.com';
-const FB_URL = 'https://' + FB_HOST;
+const FB_URL = 'https://gamesense-skeet-default-rtdb' + '.firebaseio.com';
 
 let activeThreadId = null;
 
