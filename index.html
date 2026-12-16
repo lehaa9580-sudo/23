@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GameSense — Private Community</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background-color: #0e0e0e; background-image: radial-gradient(#1b1b1b 15%, transparent 16%), radial-gradient(#1b1b1b 15%, transparent 16%); background-size: 6px 6px; background-position: 0 0, 3px 3px; color: #d4d4d4; font-family: Verdana, Tahoma, sans-serif; font-size: 11px; display: flex; justify-content: center; padding: 30px 15px; min-height: 100vh; }
+  .gs-window-outer { background: #080808; border: 1px solid #000; padding: 1px; box-shadow: 0 0 35px rgba(0, 0, 0, 0.95); width: 100%; max-width: 860px; height: fit-content; }
+  .gs-window-inner { background: #141414; border: 1px solid #383838; padding: 3px; }
+  .gs-rainbow-bar { height: 2px; width: 100%; background: linear-gradient(90deg, #37b1da 0%, #c948cd 50%, #cce335 100%); margin-bottom: 12px; }
+  .gs-header { padding: 0 16px 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #242424; }
+  .gs-logo { font-size: 20px; font-weight: bold; letter-spacing: -0.5px; color: #e5e5e5; text-shadow: 1px 1px 0 #000; cursor: pointer; }
+  .gs-logo span { color: #95b806; }
+  .gs-nav { display: flex; gap: 18px; }
+  .gs-nav a { color: #888; text-decoration: none; font-weight: bold; cursor: pointer; }
+  .gs-nav a:hover, .gs-nav a.active { color: #95b806; }
+  .gs-content { padding: 16px; }
+  .gs-grid { display: grid; grid-template-columns: 1fr 260px; gap: 16px; }
+  @media (max-width: 720px) { .gs-grid { grid-template-columns: 1fr; } }
+  .gs-groupbox { background: #171717; border: 1px solid #2a2a2a; padding: 14px; position: relative; margin-bottom: 16px; }
+  .gs-groupbox:last-child { margin-bottom: 0; }
+  .gs-groupbox-title { position: absolute; top: -7px; left: 10px; background: #171717; padding: 0 6px; color: #e0e0e0; font-weight: bold; text-shadow: 1px 1px 0 #000; }
+  .form-row { margin-bottom: 10px; }
+  .form-row label { display: block; margin-bottom: 4px; color: #a0a0a0; }
+  .gs-input, .gs-textarea { width: 100%; background: #101010; border: 1px solid #2c2c2c; color: #e0e0e0; padding: 6px 8px; font-family: inherit; font-size: 11px; outline: none; }
+  .gs-textarea { min-height: 75px; resize: vertical; }
+  .gs-input:focus, .gs-textarea:focus { border-color: #95b806; }
+  .gs-btn { background: linear-gradient(180deg, #252525 0%, #1a1a1a 100%); border: 1px solid #303030; color: #d4d4d4; padding: 6px 14px; font-family: inherit; font-size: 11px; font-weight: bold; cursor: pointer; text-shadow: 1px 1px 0 #000; }
+  .gs-btn:hover { border-color: #95b806; color: #95b806; }
+  .gs-btn-danger:hover { border-color: #d9534f; color: #d9534f; }
+  .status-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .status-list li { display: flex; justify-content: space-between; border-bottom: 1px dashed #252525; padding-bottom: 4px; }
+  .status-list li:last-child { border-bottom: none; padding-bottom: 0; }
+  .status-ok { color: #95b806; font-weight: bold; }
+  .status-closed { color: #d9534f; font-weight: bold; }
+  .tab-section { display: none; }
+  .tab-section.active { display: block; }
+  .gs-alert { margin-top: 10px; padding: 6px 8px; background: #121212; border-left: 2px solid #95b806; color: #d4d4d4; display: none; }
+  .gs-alert.error { border-left-color: #d9534f; color: #e68a87; }
+  .thread-item { background: #131313; border: 1px solid #252525; padding: 10px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+  .thread-item:hover { border-color: #95b806; }
+  .thread-title { font-weight: bold; color: #e0e0e0; margin-bottom: 3px; }
+  .thread-meta { color: #666; font-size: 10px; }
+  .thread-author { color: #95b806; }
+  .post-box { background: #121212; border: 1px solid #242424; padding: 10px; margin-bottom: 8px; }
+  .post-header { display: flex; justify-content: space-between; border-bottom: 1px solid #1f1f1f; padding-bottom: 5px; margin-bottom: 6px; font-size: 10px; color: #777; }
+  .post-body { color: #ccc; line-height: 1.45; white-space: pre-wrap; }
+  .invite-item { display: flex; justify-content: space-between; align-items: center; background: #111; border: 1px solid #262626; padding: 5px 8px; margin-top: 6px; font-family: monospace; font-size: 11px; }
+  .hint-text { color: #666; font-size: 10px; margin-top: 4px; }
+  .gs-footer { padding: 8px 16px; border-top: 1px solid #242424; color: #555; display: flex; justify-content: space-between; font-size: 10px; }
+</style>
+</head>
+<body>
+<div class="gs-window-outer">
+  <div class="gs-window-inner">
+    <div class="gs-rainbow-bar"></div>
+    <header class="gs-header">
+      <div class="gs-logo" onclick="goHome()">game<span>sense</span></div>
+      <nav class="gs-nav" id="nav-guest">
+        <a class="active" data-tab="login" onclick="switchTab('login')">Login</a>
+        <a data-tab="register" onclick="switchTab('register')">Register</a>
+        <a data-tab="status" onclick="switchTab('status')">Status</a>
+      </nav>
+      <nav class="gs-nav" id="nav-user" style="display: none;">
+        <a class="active" data-tab="forum" onclick="switchTab('forum')">Forum</a>
+        <a data-tab="dashboard" onclick="switchTab('dashboard')">Profile</a>
+        <a data-tab="status" onclick="switchTab('status')">Status</a>
+        <a onclick="logoutUser()">Logout</a>
+      </nav>
+    </header>
+    <main class="gs-content">
+      <div id="tab-login" class="tab-section active">
+        <div style="max-width: 420px; margin: 0 auto;">
+          <div class="gs-groupbox">
+            <div class="gs-groupbox-title">Authentication</div>
+            <form onsubmit="handleLogin(event)">
+              <div class="form-row"><label>Username</label><input type="text" id="login-user" class="gs-input" required></div>
+              <div class="form-row"><label>Password</label><input type="password" id="login-pass" class="gs-input" required></div>
+              <button type="submit" class="gs-btn">Login</button>
+              <div class="gs-alert" id="alert-login"></div>
+            </form>
+          </div>
+        </div>
+      </div>
+      <div id="tab-register" class="tab-section">
+        <div style="max-width: 420px; margin: 0 auto;">
+          <div class="gs-groupbox">
+            <div class="gs-groupbox-title">Invite Registration</div>
+            <form onsubmit="handleRegister(event)">
+              <div class="form-row"><label>Username</label><input type="text" id="reg-user" class="gs-input" minlength="3" required></div>
+              <div class="form-row"><label>Password</label><input type="password" id="reg-pass" class="gs-input" minlength="4" required></div>
+              <div class="form-row"><label>Invitation Code</label><input type="text" id="reg-invite" class="gs-input" placeholder="SKEET-2026-INVITE" required><div class="hint-text">Инвайт: SKEET-2026-INVITE</div></div>
+              <button type="submit" class="gs-btn">Register</button>
+              <div class="gs-alert" id="alert-register"></div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-forum" class="tab-section">
+        <div class="gs-grid">
+          <div>
+            <div id="forum-list-view">
+              <div class="gs-groupbox">
+                <div class="gs-groupbox-title">Community Discussions</div>
+                <div id="threads-container"></div>
+              </div>
+              <div class="gs-groupbox">
+                <div class="gs-groupbox-title">Create New Thread</div>
+                <form onsubmit="createThread(event)">
+                  <div class="form-row"><label>Title</label><input type="text" id="thread-title" class="gs-input" placeholder="Заголовок темы..." required></div>
+                  <div class="form-row"><label>Message</label><textarea id="thread-body" class="gs-textarea" placeholder="Текст сообщения..." required></textarea></div>
+                  <button type="submit" class="gs-btn">Post Thread</button>
+                </form>
+              </div>
+            </div>
+            <div id="forum-thread-view" style="display: none;">
+              <div style="margin-bottom: 10px;"><button type="button" class="gs-btn" onclick="closeThread()">← Back to Forum</button></div>
+              <div class="gs-groupbox">
+                <div class="gs-groupbox-title" id="view-thread-title">Thread</div>
+                <div id="view-thread-posts"></div>
+              </div>
+              <div class="gs-groupbox">
+                <div class="gs-groupbox-title">Reply</div>
+                <form onsubmit="replyThread(event)">
+                  <div class="form-row"><textarea id="reply-body" class="gs-textarea" placeholder="Написать ответ..." required></textarea></div>
+                  <button type="submit" class="gs-btn">Submit Reply</button>
+                </form>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="gs-groupbox">
+              <div class="gs-groupbox-title">Member Card</div>
+              <ul class="status-list">
+                <li><span>User</span><span class="status-ok" id="side-name">-</span></li>
+                <li><span>UID</span><span id="side-uid">#0000</span></li>
+                <li><span>Sub</span><span class="status-ok">Active</span></li>
+              </ul>
+              <div style="margin-top: 10px;"><button type="button" class="gs-btn" style="width:100%;" onclick="downloadLoader()">Download Loader</button></div>
+            </div>
+            <div class="gs-groupbox">
+              <div class="gs-groupbox-title">Online Staff</div>
+              <ul class="status-list">
+                <li><span class="status-ok">esoterik</span><span>Admin</span></li>
+                <li><span style="color:#37b1da;">Wish</span><span>Moderator</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="tab-dashboard" class="tab-section">
+        <div class="gs-grid">
+          <div class="gs-groupbox">
+            <div class="gs-groupbox-title">Invitation Codes</div>
+            <button type="button" class="gs-btn" onclick="generateInvite()">Generate New Invite</button>
+            <div id="invites-container"></div>
+          </div>
+          <div class="gs-groupbox">
+            <div class="gs-groupbox-title">Account Details</div>
+            <ul class="status-list">
+              <li><span>Username</span><span class="status-ok" id="prof-name">-</span></li>
+              <li><span>UID</span><span id="prof-uid">#0000</span></li>
+              <li><span>Invited By</span><span id="prof-inviter">System</span></li>
+              <li><span>HWID</span><span class="status-ok">Linked</span></li>
+            </ul>
+            <div style="margin-top: 12px;"><button type="button" class="gs-btn gs-btn-danger" style="width:100%;" onclick="logoutUser()">Logout</button></div>
+          </div>
+        </div>
+      </div>
+      <div id="tab-status" class="tab-section">
+        <div style="max-width: 480px; margin: 0 auto;">
+          <div class="gs-groupbox">
+            <div class="gs-groupbox-title">System Information</div>
+            <ul class="status-list">
+              <li><span>Client Build</span><span class="status-ok">ONLINE (v2.4.1)</span></li>
+              <li><span>Registration</span><span class="status-closed">INVITE ONLY</span></li>
+              <li><span>Registered Users</span><span id="total-users">14,820</span></li>
+              <li><span>Server Status</span><span class="status-ok">Operational</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </main>
+    <footer class="gs-footer">
+      <span>gamesense.pub — private community</span>
+      <span id="footer-uid">Guest Session</span>
+    </footer>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
