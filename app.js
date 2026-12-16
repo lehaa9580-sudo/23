@@ -1,10 +1,9 @@
 const FB_URL = 'https://gamesense-skeet-default-rtdb' + '.firebaseio.com';
-
 let activeThreadId = null;
 
 async function fbGet(path) {
   const res = await fetch(FB_URL + path + '.json');
-  if (!res.ok) throw new Error('Ошибка чтения базы: ' + res.status);
+  if (!res.ok) throw new Error('Ошибка чтения: ' + res.status);
   return await res.json();
 }
 
@@ -14,7 +13,7 @@ async function fbPut(path, data) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
   });
-  if (!res.ok) throw new Error('Ошибка записи в базу: ' + res.status);
+  if (!res.ok) throw new Error('Ошибка записи: ' + res.status);
   return await res.json();
 }
 
@@ -24,7 +23,7 @@ async function fbPatch(path, data) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
   });
-  if (!res.ok) throw new Error('Ошибка обновления базы: ' + res.status);
+  if (!res.ok) throw new Error('Ошибка обновления: ' + res.status);
   return await res.json();
 }
 
@@ -56,6 +55,7 @@ async function initDatabase() {
 
 function showAlert(id, msg, isError = false) {
   const el = document.getElementById(id);
+  if (!el) return;
   el.textContent = msg;
   el.className = isError ? 'gs-alert error' : 'gs-alert';
   el.style.display = 'block';
@@ -74,7 +74,6 @@ function switchTab(tabId) {
   if (targetTab) targetTab.classList.add('active');
   document.querySelectorAll('.gs-nav a[data-tab="' + tabId + '"]').forEach(a => a.classList.add('active'));
 }
-
 async function handleRegister(e) {
   e.preventDefault();
   const username = document.getElementById('reg-user').value.trim();
@@ -86,9 +85,9 @@ async function handleRegister(e) {
   try {
     await initDatabase();
     const usersObj = (await fbGet('/users')) || {};
-    const usersList = Object.values(usersObj);
+    const usersList = Object.values(usersObj).filter(Boolean);
 
-    if (usersList.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+    if (usersList.some(u => u.username && u.username.toLowerCase() === username.toLowerCase())) {
       return showAlert('alert-register', 'Username is already taken.', true);
     }
 
@@ -130,8 +129,8 @@ async function handleLogin(e) {
 
   try {
     const usersObj = (await fbGet('/users')) || {};
-    const usersList = Object.values(usersObj);
-    const user = usersList.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
+    const usersList = Object.values(usersObj).filter(Boolean);
+    const user = usersList.find(u => u.username && u.username.toLowerCase() === username.toLowerCase() && u.password === password);
 
     if (!user) {
       return showAlert('alert-login', 'Invalid username or password.', true);
@@ -149,6 +148,7 @@ function logoutUser() {
   localStorage.removeItem('gs_current_user');
   updateUI();
 }
+
 async function adminToggleSub(targetUid, currentSubState) {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
   if (!currentUser || !currentUser.is_admin) return;
@@ -180,7 +180,7 @@ async function renderAdminUsers() {
   if (!container || !currentUser || !currentUser.is_admin) return;
 
   const usersObj = (await fbGet('/users')) || {};
-  const users = Object.values(usersObj).sort((a, b) => a.uid - b.uid);
+  const users = Object.values(usersObj).filter(Boolean).sort((a, b) => a.uid - b.uid);
 
   container.innerHTML = users.map(u => {
     const subBadge = u.has_sub ? '<span class="status-ok">[SUB]</span>' : '<span class="status-closed">[NO SUB]</span>';
@@ -190,7 +190,6 @@ async function renderAdminUsers() {
     return '<div class="invite-item"><span><b>' + escapeHtml(u.username) + '</b> (#' + u.uid + ') ' + subBadge + '</span><div style="display:flex; gap:6px; align-items:center;">' + subBtn + delBtn + '</div></div>';
   }).join('');
 }
-
 async function renderThreads() {
   const container = document.getElementById('threads-container');
   const threadsObj = (await fbGet('/threads')) || {};
@@ -280,16 +279,12 @@ async function generateInvite() {
   const code = 'GS-' + part() + '-' + part() + '-' + part();
 
   try {
-    await fbPut('/invites/' + code, {
-      code: code,
-      used: false,
-      creator: currentUser.username
-    });
+    await fbPut('/invites/' + code, { code: code, used: false, creator: currentUser.username });
     await renderInvites();
   } catch (err) {
     alert('Ошибка создания инвайта: ' + err.message);
   }
-
+}
 
 async function renderInvites() {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
@@ -316,21 +311,9 @@ async function renderInvites() {
   }
 }
 
-
-  if (invites.length === 0) {
-    container.innerHTML = '<div class="hint-text" style="margin-top:8px;">Нет созданных инвайтов.</div>';
-    return;
-  }
-
-  container.innerHTML = invites.map(inv => {
-    const color = inv.used ? '#666' : '#95b806';
-    const status = inv.used ? 'USED' : 'AVAILABLE (click to copy)';
-    return '<div class="invite-item" style="cursor:pointer;" onclick="navigator.clipboard.writeText(\'' + inv.code + '\'); alert(\'Скопировано: ' + inv.code + '\')"><span style="color:' + color + '">' + inv.code + '</span><span>' + status + '</span></div>';
-  }).join('');
-}
-
 async function downloadLoader() {
   const sessionUser = JSON.parse(localStorage.getItem('gs_current_user'));
+  if (!sessionUser) return alert('Сначала войдите в аккаунт.');
   const freshUser = await fbGet('/users/' + sessionUser.uid);
 
   if (!freshUser || !freshUser.has_sub) {
@@ -351,7 +334,7 @@ function escapeHtml(str) {
 async function updateTotalUsers() {
   try {
     const usersObj = (await fbGet('/users')) || {};
-    const usersList = Object.values(usersObj);
+    const usersList = Object.values(usersObj).filter(Boolean);
     const usersCount = 14820 + usersList.length;
     document.getElementById('total-users').textContent = usersCount.toLocaleString();
   } catch (e) {}
