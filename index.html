@@ -134,10 +134,10 @@
           <div>
             <div class="gs-groupbox">
               <div class="gs-groupbox-title">Member Card</div>
-              <ul class="status-list">
+              <ul class="status-list" 
                 <li><span>User</span><span class="status-ok" id="side-name">-</span></li>
                 <li><span>UID</span><span id="side-uid">#0000</span></li>
-                <li><span>Sub</span><span class="status-ok">Active</span></li>
+                <li><span>Sub</span><span id="side-sub" class="status-closed">None</span></li>
               </ul>
               <div style="margin-top: 10px;"><button type="button" class="gs-btn" style="width:100%;" onclick="downloadLoader()">Download Loader</button></div>
             </div>
@@ -160,12 +160,14 @@
           </div>
           <div class="gs-groupbox">
             <div class="gs-groupbox-title">Account Details</div>
-            <ul class="status-list">
+           <ul class="status-list">
               <li><span>Username</span><span class="status-ok" id="prof-name">-</span></li>
               <li><span>UID</span><span id="prof-uid">#0000</span></li>
+              <li><span>Subscription</span><span id="prof-sub" class="status-closed">No Sub</span></li>
               <li><span>Invited By</span><span id="prof-inviter">System</span></li>
               <li><span>HWID</span><span class="status-ok">Linked</span></li>
             </ul>
+           </ul>
             <div style="margin-top: 12px;"><button type="button" class="gs-btn gs-btn-danger" style="width:100%;" onclick="logoutUser()">Logout</button></div>
           </div>
         </div>
