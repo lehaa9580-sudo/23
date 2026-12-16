@@ -1,28 +1,58 @@
-const PROJECT_ID = 'dluvtiflmqatzxhjwvgs';
-const REST_URL = 'https://' + PROJECT_ID + '.supabase.co/rest/v1';
-const SUPABASE_KEY = 'sb_publishable_tHCqrUoHft3fRdfjDQqW9Q_y482zz-y';
+const FB_HOST = 'https://firebaseio.com';
+const FB_URL = 'https://' + FB_HOST;
 
 let activeThreadId = null;
 
-async function api(path, options) {
-  const opts = options || {};
-  const headers = Object.assign({
-    'apikey': SUPABASE_KEY,
-    'Content-Type': 'application/json'
-  }, opts.headers || {});
+async function fbGet(path) {
+  const res = await fetch(FB_URL + path + '.json');
+  if (!res.ok) throw new Error('Ошибка чтения базы: ' + res.status);
+  return await res.json();
+}
 
-  const res = await fetch(REST_URL + path, {
-    method: opts.method || 'GET',
-    headers: headers,
-    body: opts.body ? JSON.stringify(opts.body) : undefined
+async function fbPut(path, data) {
+  const res = await fetch(FB_URL + path + '.json', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
   });
+  if (!res.ok) throw new Error('Ошибка записи в базу: ' + res.status);
+  return await res.json();
+}
 
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-  if (!res.ok) {
-    throw new Error((data && data.message) || ('Ошибка сервера: ' + res.status));
-  }
-  return data;
+async function fbPatch(path, data) {
+  const res = await fetch(FB_URL + path + '.json', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error('Ошибка обновления базы: ' + res.status);
+  return await res.json();
+}
+
+async function fbDelete(path) {
+  const res = await fetch(FB_URL + path + '.json', { method: 'DELETE' });
+  if (!res.ok) throw new Error('Ошибка удаления: ' + res.status);
+}
+
+async function initDatabase() {
+  try {
+    const initialized = await fbGet('/initialized');
+    if (!initialized) {
+      await fbPut('/invites/SKEET-2026-INVITE', { code: 'SKEET-2026-INVITE', used: false, creator: 'Admin' });
+      await fbPut('/threads/1', {
+        id: 1,
+        title: 'Client Update v2.4.1 — Changelog',
+        author: 'esoterik',
+        uid: 1,
+        date: '16 Dec 2026',
+        posts: new Array(
+          { author: 'esoterik', uid: 1, date: '16 Dec 2026', text: 'Updated resolver logic, improved menu performance and fixed minor visual bugs.' },
+          { author: 'Wish', uid: 2, date: '16 Dec 2026', text: 'Loader updated, no need to redownload.' }
+        )
+      });
+      await fbPut('/initialized', true);
+    }
+  } catch (e) {}
 }
 
 function showAlert(id, msg, isError = false) {
@@ -55,38 +85,35 @@ async function handleRegister(e) {
   showAlert('alert-register', 'Checking invitation...');
 
   try {
-    const existing = await api('/gs_users?select=uid&username=ilike.' + encodeURIComponent(username));
-    if (existing && existing.length > 0) {
+    await initDatabase();
+    const usersObj = (await fbGet('/users')) || {};
+    const usersList = Object.values(usersObj);
+
+    if (usersList.some(u => u.username.toLowerCase() === username.toLowerCase())) {
       return showAlert('alert-register', 'Username is already taken.', true);
     }
 
-    const invites = await api('/gs_invites?select=*&code=eq.' + encodeURIComponent(inviteCode) + '&used=eq.false');
-    if (!invites || invites.length === 0) {
+    const inviteObj = await fbGet('/invites/' + encodeURIComponent(inviteCode));
+    if (!inviteObj || inviteObj.used) {
       return showAlert('alert-register', 'Invalid or already used invitation code.', true);
     }
-    const inviteObj = invites.at(0);
 
-    const allUsers = await api('/gs_users?select=uid');
-    const isFirstUser = (!allUsers || allUsers.length === 0);
+    await fbPatch('/invites/' + encodeURIComponent(inviteCode), { used: true });
 
-    await api('/gs_invites?code=eq.' + encodeURIComponent(inviteCode), {
-      method: 'PATCH',
-      body: { used: true }
-    });
+    const isFirstUser = (usersList.length === 0);
+    const maxUid = usersList.reduce((max, u) => Math.max(max, u.uid || 14820), 14820);
+    const newUid = maxUid + 1;
 
-    const created = await api('/gs_users', {
-      method: 'POST',
-      headers: { 'Prefer': 'return=representation' },
-      body: {
-        username: username,
-        password: password,
-        invited_by: inviteObj.creator,
-        is_admin: isFirstUser,
-        has_sub: isFirstUser
-      }
-    });
+    const newUser = {
+      uid: newUid,
+      username: username,
+      password: password,
+      invited_by: inviteObj.creator,
+      is_admin: isFirstUser,
+      has_sub: isFirstUser
+    };
 
-    const newUser = created.at(0);
+    await fbPut('/users/' + newUid, newUser);
     showAlert('alert-register', 'Account created! Logging in...');
     localStorage.setItem('gs_current_user', JSON.stringify(newUser));
     setTimeout(() => updateUI(), 500);
@@ -103,12 +130,15 @@ async function handleLogin(e) {
   showAlert('alert-login', 'Authenticating...');
 
   try {
-    const users = await api('/gs_users?select=*&username=ilike.' + encodeURIComponent(username) + '&password=eq.' + encodeURIComponent(password));
-    if (!users || users.length === 0) {
+    const usersObj = (await fbGet('/users')) || {};
+    const usersList = Object.values(usersObj);
+    const user = usersList.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === password);
+
+    if (!user) {
       return showAlert('alert-login', 'Invalid username or password.', true);
     }
 
-    localStorage.setItem('gs_current_user', JSON.stringify(users.at(0)));
+    localStorage.setItem('gs_current_user', JSON.stringify(user));
     document.getElementById('alert-login').style.display = 'none';
     updateUI();
   } catch (err) {
@@ -124,11 +154,7 @@ async function adminToggleSub(targetUid, currentSubState) {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
   if (!currentUser || !currentUser.is_admin) return;
 
-  await api('/gs_users?uid=eq.' + targetUid, {
-    method: 'PATCH',
-    body: { has_sub: !currentSubState }
-  });
-
+  await fbPatch('/users/' + targetUid, { has_sub: !currentSubState });
   if (targetUid === currentUser.uid) {
     updateUI();
   } else {
@@ -144,7 +170,7 @@ async function adminDeleteUser(targetUid) {
   }
   if (!confirm('Удалить пользователя #' + targetUid + '?')) return;
 
-  await api('/gs_users?uid=eq.' + targetUid, { method: 'DELETE' });
+  await fbDelete('/users/' + targetUid);
   renderAdminUsers();
   updateTotalUsers();
 }
@@ -154,8 +180,8 @@ async function renderAdminUsers() {
   const container = document.getElementById('admin-users-container');
   if (!container || !currentUser || !currentUser.is_admin) return;
 
-  const users = await api('/gs_users?select=*&order=uid.asc');
-  if (!users) return;
+  const usersObj = (await fbGet('/users')) || {};
+  const users = Object.values(usersObj).sort((a, b) => a.uid - b.uid);
 
   container.innerHTML = users.map(u => {
     const subBadge = u.has_sub ? '<span class="status-ok">[SUB]</span>' : '<span class="status-closed">[NO SUB]</span>';
@@ -168,9 +194,10 @@ async function renderAdminUsers() {
 
 async function renderThreads() {
   const container = document.getElementById('threads-container');
-  const threads = await api('/gs_threads?select=*&order=id.desc');
+  const threadsObj = (await fbGet('/threads')) || {};
+  const threads = Object.values(threadsObj).filter(Boolean).sort((a, b) => b.id - a.id);
 
-  if (!threads || threads.length === 0) {
+  if (threads.length === 0) {
     container.innerHTML = '<div class="hint-text">Тем пока нет. Создайте первую тему ниже!</div>';
     return;
   }
@@ -191,16 +218,15 @@ async function createThread(e) {
   const title = document.getElementById('thread-title').value.trim();
   const body = document.getElementById('thread-body').value.trim();
   const now = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const newId = Date.now();
 
-  await api('/gs_threads', {
-    method: 'POST',
-    body: {
-      title: title,
-      author: user.username,
-      uid: user.uid,
-      date: now,
-      posts: new Array({ author: user.username, uid: user.uid, date: now, text: body })
-    }
+  await fbPut('/threads/' + newId, {
+    id: newId,
+    title: title,
+    author: user.username,
+    uid: user.uid,
+    date: now,
+    posts: new Array({ author: user.username, uid: user.uid, date: now, text: body })
   });
 
   document.getElementById('thread-title').value = '';
@@ -210,9 +236,8 @@ async function createThread(e) {
 
 async function openThread(id) {
   activeThreadId = id;
-  const threads = await api('/gs_threads?select=*&id=eq.' + id);
-  if (!threads || threads.length === 0) return;
-  const thread = threads.at(0);
+  const thread = await fbGet('/threads/' + id);
+  if (!thread) return;
 
   document.getElementById('forum-list-view').style.display = 'none';
   document.getElementById('forum-thread-view').style.display = 'block';
@@ -236,18 +261,14 @@ async function replyThread(e) {
   const user = JSON.parse(localStorage.getItem('gs_current_user'));
   if (!user || !activeThreadId) return;
   const body = document.getElementById('reply-body').value.trim();
-  const threads = await api('/gs_threads?select=*&id=eq.' + activeThreadId);
-  if (!threads || threads.length === 0) return;
-  const thread = threads.at(0);
+  const thread = await fbGet('/threads/' + activeThreadId);
+  if (!thread) return;
 
   const now = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   const updatedPosts = thread.posts || new Array();
   updatedPosts.push({ author: user.username, uid: user.uid, date: now, text: body });
 
-  await api('/gs_threads?id=eq.' + activeThreadId, {
-    method: 'PATCH',
-    body: { posts: updatedPosts }
-  });
+  await fbPatch('/threads/' + activeThreadId, { posts: updatedPosts });
   document.getElementById('reply-body').value = '';
   openThread(activeThreadId);
 }
@@ -258,19 +279,17 @@ async function generateInvite() {
   const part = () => Math.random().toString(36).substring(2, 6).toUpperCase();
   const code = 'GS-' + part() + '-' + part() + '-' + part();
 
-  await api('/gs_invites', {
-    method: 'POST',
-    body: { code: code, used: false, creator: currentUser.username }
-  });
+  await fbPut('/invites/' + code, { code: code, used: false, creator: currentUser.username });
   renderInvites();
 }
 
 async function renderInvites() {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
   const container = document.getElementById('invites-container');
-  const invites = await api('/gs_invites?select=*&creator=eq.' + encodeURIComponent(currentUser.username));
+  const invitesObj = (await fbGet('/invites')) || {};
+  const invites = Object.values(invitesObj).filter(i => i && i.creator === currentUser.username);
 
-  if (!invites || invites.length === 0) {
+  if (invites.length === 0) {
     container.innerHTML = '<div class="hint-text" style="margin-top:8px;">Нет созданных инвайтов.</div>';
     return;
   }
@@ -284,8 +303,7 @@ async function renderInvites() {
 
 async function downloadLoader() {
   const sessionUser = JSON.parse(localStorage.getItem('gs_current_user'));
-  const users = await api('/gs_users?select=*&uid=eq.' + sessionUser.uid);
-  const freshUser = users && users.at(0);
+  const freshUser = await fbGet('/users/' + sessionUser.uid);
 
   if (!freshUser || !freshUser.has_sub) {
     return alert('У вас нет активной подписки (No Sub). Обратитесь к администратору для активации.');
@@ -304,20 +322,21 @@ function escapeHtml(str) {
 
 async function updateTotalUsers() {
   try {
-    const users = await api('/gs_users?select=uid');
-    const usersCount = 14820 + (users ? users.length : 0);
+    const usersObj = (await fbGet('/users')) || {};
+    const usersList = Object.values(usersObj);
+    const usersCount = 14820 + usersList.length;
     document.getElementById('total-users').textContent = usersCount.toLocaleString();
   } catch (e) {}
 }
 
 async function updateUI() {
+  await initDatabase();
   await updateTotalUsers();
   const sessionUser = JSON.parse(localStorage.getItem('gs_current_user'));
 
   if (sessionUser) {
     try {
-      const users = await api('/gs_users?select=*&uid=eq.' + sessionUser.uid);
-      const currentUser = users && users.at(0);
+      const currentUser = await fbGet('/users/' + sessionUser.uid);
       if (!currentUser) {
         localStorage.removeItem('gs_current_user');
         return updateUI();
@@ -356,8 +375,9 @@ async function updateUI() {
     document.getElementById('nav-guest').style.display = 'flex';
     document.getElementById('nav-user').style.display = 'none';
     document.getElementById('nav-admin').style.display = 'none';
-document.getElementById('footer-uid').textContent = 'Guest Session';
-switchTab('login');
+    document.getElementById('footer-uid').textContent = 'Guest Session';
+    switchTab('login');
+  }
 }
-}
+
 updateUI();
