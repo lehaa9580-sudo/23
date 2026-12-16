@@ -7,18 +7,18 @@ const DEFAULT_THREADS = [
     uid: 1,
     date: '16 Dec 2026',
     posts: [
-      { author: 'esoterik', uid: 1, date: '16 Dec 2026', text: 'Updated resolver logic, improved menu performance and fixed minor visual bugs.' },
-      { author: 'Wish', uid: 2, date: '16 Dec 2026', text: 'Loader updated, no need to redownload.' }
+      { author: 'леха', uid: 1, date: '16 Dec 2026', text: 'Updated resolver logic, improved menu performance and fixed minor visual bugs.' },
+      { author: 'киря', uid: 2, date: '16 Dec 2026', text: 'Loader updated, no need to redownload.' }
     ]
   },
   {
     id: 2,
     title: 'Share your Lua scripts & Configs',
-    author: 'Wish',
+    author: 'киря',
     uid: 2,
     date: '15 Dec 2026',
     posts: [
-      { author: 'Wish', uid: 2, date: '15 Dec 2026', text: 'Post your custom Lua scripts and rage/legit configurations in this thread.' }
+      { author: 'киря', uid: 2, date: '15 Dec 2026', text: 'Post your custom Lua scripts and rage/legit configurations in this thread.' }
     ]
   }
 ];
@@ -90,7 +90,7 @@ function handleRegister(e) {
   if (!inviteObj) {
     return showAlert('alert-register', 'Invalid or already used invitation code.', true);
   }
-  if (inviteCode !== 'SKEET-2026-INVITE') {
+  
     inviteObj.used = true;
     saveInvites(invites);
   }
