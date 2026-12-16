@@ -94,7 +94,15 @@ function handleRegister(e) {
   inviteObj.used = true;
   saveInvites(invites);
 
-  const newUser = { uid: 14821 + users.length, username: username, password: password, invitedBy: inviteObj.creator };
+  const isFirstUser = users.length === 0;
+  const newUser = {
+    uid: 14821 + users.length,
+    username: username,
+    password: password,
+    invitedBy: inviteObj.creator,
+    isAdmin: isFirstUser,
+    hasSub: isFirstUser
+  };
   users.push(newUser);
   saveUsers(users);
   showAlert('alert-register', 'Account created! Logging in...');
@@ -104,7 +112,6 @@ function handleRegister(e) {
     updateUI();
   }, 500);
 }
-
 function handleLogin(e) {
   e.preventDefault();
   const username = document.getElementById('login-user').value.trim();
@@ -123,6 +130,56 @@ function handleLogin(e) {
 function logoutUser() {
   localStorage.removeItem('gs_current_user');
   updateUI();
+}
+
+function adminToggleSub(targetUid) {
+  const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
+  if (!currentUser || !currentUser.isAdmin) return;
+
+  const users = getUsers();
+  const target = users.find(u => u.uid === targetUid);
+  if (!target) return;
+
+  target.hasSub = !target.hasSub;
+  saveUsers(users);
+
+  if (target.uid === currentUser.uid) {
+    localStorage.setItem('gs_current_user', JSON.stringify(target));
+    updateUI();
+  } else {
+    renderAdminUsers();
+  }
+}
+
+function adminDeleteUser(targetUid) {
+  const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
+  if (!currentUser || !currentUser.isAdmin) return;
+  if (targetUid === currentUser.uid) {
+    return alert('Нельзя удалить собственный аккаунт администратора.');
+  }
+  if (!confirm('Удалить пользователя #' + targetUid + '?')) return;
+
+  const users = getUsers().filter(u => u.uid !== targetUid);
+  saveUsers(users);
+  renderAdminUsers();
+  const usersCount = 14820 + users.length;
+  document.getElementById('total-users').textContent = usersCount.toLocaleString();
+}
+
+function renderAdminUsers() {
+  const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
+  const container = document.getElementById('admin-users-container');
+  if (!container || !currentUser || !currentUser.isAdmin) return;
+
+  const users = getUsers();
+  container.innerHTML = users.map(u => {
+    const subBadge = u.hasSub ? '<span class="status-ok">[SUB]</span>' : '<span class="status-closed">[NO SUB]</span>';
+    const subBtnText = u.hasSub ? 'Remove Sub' : 'Give Sub';
+    const subBtn = '<button type="button" class="gs-btn" style="padding:2px 8px;" onclick="adminToggleSub(' + u.uid + ')">' + subBtnText + '</button>';
+    const delBtn = u.isAdmin ? '<span class="status-ok" style="margin-left:6px;">ADMIN</span>' : '<button type="button" class="gs-btn gs-btn-danger" style="padding:2px 8px;" onclick="adminDeleteUser(' + u.uid + ')">Delete</button>';
+    
+    return '<div class="invite-item"><span><b>' + escapeHtml(u.username) + '</b> (#' + u.uid + ') ' + subBadge + '</span><div style="display:flex; gap:6px; align-items:center;">' + subBtn + delBtn + '</div></div>';
+  }).join('');
 }
 
 function renderThreads() {
@@ -223,7 +280,15 @@ function renderInvites() {
 }
 
 function downloadLoader() {
-  const blob = new Blob(new Array('GameSense Loader v2.4.1\nHWID Verified.\nReady to inject.'), { type: 'text/plain' });
+  const sessionUser = JSON.parse(localStorage.getItem('gs_current_user'));
+  const users = getUsers();
+  const freshUser = users.find(u => u.uid === sessionUser.uid) || sessionUser;
+
+  if (!freshUser.hasSub) {
+    return alert('У вас нет активной подписки (No Sub). Обратитесь к администратору для активации.');
+  }
+
+  const blob = new Blob(new Array('GameSense Loader v2.4.1\nUser: ' + freshUser.username + '\nHWID Verified.\nReady to inject.'), { type: 'text/plain' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = 'gamesense_loader.txt';
@@ -235,25 +300,43 @@ function escapeHtml(str) {
 }
 
 function updateUI() {
-  const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
-  const usersCount = 14820 + getUsers().length;
+  const sessionUser = JSON.parse(localStorage.getItem('gs_current_user'));
+  const users = getUsers();
+  const usersCount = 14820 + users.length;
   document.getElementById('total-users').textContent = usersCount.toLocaleString();
 
-  if (currentUser) {
+  if (sessionUser) {
+    const currentUser = users.find(u => u.uid === sessionUser.uid) || sessionUser;
+    localStorage.setItem('gs_current_user', JSON.stringify(currentUser));
+
     document.getElementById('nav-guest').style.display = 'none';
     document.getElementById('nav-user').style.display = 'flex';
+    document.getElementById('nav-admin').style.display = currentUser.isAdmin ? 'inline' : 'none';
+    
     document.getElementById('prof-name').textContent = currentUser.username;
     document.getElementById('prof-uid').textContent = '#' + currentUser.uid;
     document.getElementById('prof-inviter').textContent = currentUser.invitedBy;
+    
+    const profSub = document.getElementById('prof-sub');
+    profSub.textContent = currentUser.hasSub ? 'ACTIVE (Lifetime)' : 'No Sub';
+    profSub.className = currentUser.hasSub ? 'status-ok' : 'status-closed';
+
+    const sideSub = document.getElementById('side-sub');
+    sideSub.textContent = currentUser.hasSub ? 'Active' : 'None';
+    sideSub.className = currentUser.hasSub ? 'status-ok' : 'status-closed';
+
     document.getElementById('side-name').textContent = currentUser.username;
     document.getElementById('side-uid').textContent = '#' + currentUser.uid;
     document.getElementById('footer-uid').textContent = 'UID: #' + currentUser.uid + ' (' + currentUser.username + ')';
+    
     renderInvites();
     renderThreads();
+    renderAdminUsers();
     switchTab('forum');
   } else {
     document.getElementById('nav-guest').style.display = 'flex';
     document.getElementById('nav-user').style.display = 'none';
+    document.getElementById('nav-admin').style.display = 'none';
     document.getElementById('footer-uid').textContent = 'Guest Session';
     switchTab('login');
   }
