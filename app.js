@@ -1,15 +1,15 @@
-const DEFAULT_INVITES = [{ code: 'SKEET-2026-INVITE', used: false, creator: 'Admin' }];
-const DEFAULT_THREADS = [
+const DEFAULT_INVITES = new Array({ code: 'SKEET-2026-INVITE', used: false, creator: 'Admin' });
+const DEFAULT_THREADS = new Array(
   {
     id: 1,
     title: 'Client Update v2.4.1 — Changelog',
     author: 'esoterik',
     uid: 1,
     date: '16 Dec 2026',
-    posts: [
+    posts: new Array(
       { author: 'esoterik', uid: 1, date: '16 Dec 2026', text: 'Updated resolver logic, improved menu performance and fixed minor visual bugs.' },
       { author: 'Wish', uid: 2, date: '16 Dec 2026', text: 'Loader updated, no need to redownload.' }
-    ]
+    )
   },
   {
     id: 2,
@@ -17,17 +17,17 @@ const DEFAULT_THREADS = [
     author: 'Wish',
     uid: 2,
     date: '15 Dec 2026',
-    posts: [
+    posts: new Array(
       { author: 'Wish', uid: 2, date: '15 Dec 2026', text: 'Post your custom Lua scripts and rage/legit configurations in this thread.' }
-    ]
+    )
   }
-];
+);
 
 let activeThreadId = null;
 
 function getUsers() {
   const raw = localStorage.getItem('gs_users');
-  return raw ? JSON.parse(raw) : [];
+  return raw ? JSON.parse(raw) : new Array();
 }
 
 function saveUsers(users) {
@@ -151,7 +151,7 @@ function createThread(e) {
     author: user.username,
     uid: user.uid,
     date: now,
-    posts: [{ author: user.username, uid: user.uid, date: now, text: body }]
+    posts: new Array({ author: user.username, uid: user.uid, date: now, text: body })
   });
   saveThreads(threads);
   document.getElementById('thread-title').value = '';
@@ -223,7 +223,7 @@ function renderInvites() {
 }
 
 function downloadLoader() {
-  const blob = new Blob(['GameSense Loader v2.4.1\nHWID Verified.\nReady to inject.'], { type: 'text/plain' });
+  const blob = new Blob(new Array('GameSense Loader v2.4.1\nHWID Verified.\nReady to inject.'), { type: 'text/plain' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
   link.download = 'gamesense_loader.txt';
