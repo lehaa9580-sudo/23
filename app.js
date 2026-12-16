@@ -1,10 +1,29 @@
 const PROJECT_ID = 'dluvtiflmqatzxhjwvgs';
-const SUPABASE_URL = 'https://' + PROJECT_ID + '.supabase.co';
+const REST_URL = 'https://' + PROJECT_ID + '.supabase.co/rest/v1';
 const SUPABASE_KEY = 'sb_publishable_tHCqrUoHft3fRdfjDQqW9Q_y482zz-y';
-const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
 
 let activeThreadId = null;
+
+async function api(path, options) {
+  const opts = options || {};
+  const headers = Object.assign({
+    'apikey': SUPABASE_KEY,
+    'Content-Type': 'application/json'
+  }, opts.headers || {});
+
+  const res = await fetch(REST_URL + path, {
+    method: opts.method || 'GET',
+    headers: headers,
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    throw new Error((data && data.message) || ('Ошибка сервера: ' + res.status));
+  }
+  return data;
+}
 
 function showAlert(id, msg, isError = false) {
   const el = document.getElementById(id);
@@ -35,36 +54,45 @@ async function handleRegister(e) {
 
   showAlert('alert-register', 'Checking invitation...');
 
-  const { data: existingUser } = await db.from('gs_users').select('uid').ilike('username', username).maybeSingle();
-  if (existingUser) {
-    return showAlert('alert-register', 'Username is already taken.', true);
+  try {
+    const existing = await api('/gs_users?select=uid&username=ilike.' + encodeURIComponent(username));
+    if (existing && existing.length > 0) {
+      return showAlert('alert-register', 'Username is already taken.', true);
+    }
+
+    const invites = await api('/gs_invites?select=*&code=eq.' + encodeURIComponent(inviteCode) + '&used=eq.false');
+    if (!invites || invites.length === 0) {
+      return showAlert('alert-register', 'Invalid or already used invitation code.', true);
+    }
+    const inviteObj = invites.at(0);
+
+    const allUsers = await api('/gs_users?select=uid');
+    const isFirstUser = (!allUsers || allUsers.length === 0);
+
+    await api('/gs_invites?code=eq.' + encodeURIComponent(inviteCode), {
+      method: 'PATCH',
+      body: { used: true }
+    });
+
+    const created = await api('/gs_users', {
+      method: 'POST',
+      headers: { 'Prefer': 'return=representation' },
+      body: {
+        username: username,
+        password: password,
+        invited_by: inviteObj.creator,
+        is_admin: isFirstUser,
+        has_sub: isFirstUser
+      }
+    });
+
+    const newUser = created.at(0);
+    showAlert('alert-register', 'Account created! Logging in...');
+    localStorage.setItem('gs_current_user', JSON.stringify(newUser));
+    setTimeout(() => updateUI(), 500);
+  } catch (err) {
+    showAlert('alert-register', 'Error: ' + err.message, true);
   }
-
-  const { data: inviteObj } = await db.from('gs_invites').select('*').eq('code', inviteCode).eq('used', false).maybeSingle();
-  if (!inviteObj) {
-    return showAlert('alert-register', 'Invalid or already used invitation code.', true);
-  }
-
-  const { count } = await db.from('gs_users').select('*', { count: 'exact', head: true });
-  const isFirstUser = (count === 0);
-
-  await db.from('gs_invites').update({ used: true }).eq('code', inviteCode);
-
-  const { data: newUser, error } = await db.from('gs_users').insert({
-    username: username,
-    password: password,
-    invited_by: inviteObj.creator,
-    is_admin: isFirstUser,
-    has_sub: isFirstUser
-  }).select().single();
-
-  if (error) {
-    return showAlert('alert-register', 'Database error: ' + error.message, true);
-  }
-
-  showAlert('alert-register', 'Account created! Logging in...');
-  localStorage.setItem('gs_current_user', JSON.stringify(newUser));
-  setTimeout(() => updateUI(), 500);
 }
 
 async function handleLogin(e) {
@@ -74,14 +102,18 @@ async function handleLogin(e) {
 
   showAlert('alert-login', 'Authenticating...');
 
-  const { data: user } = await db.from('gs_users').select('*').ilike('username', username).eq('password', password).maybeSingle();
-  if (!user) {
-    return showAlert('alert-login', 'Invalid username or password.', true);
-  }
+  try {
+    const users = await api('/gs_users?select=*&username=ilike.' + encodeURIComponent(username) + '&password=eq.' + encodeURIComponent(password));
+    if (!users || users.length === 0) {
+      return showAlert('alert-login', 'Invalid username or password.', true);
+    }
 
-  localStorage.setItem('gs_current_user', JSON.stringify(user));
-  document.getElementById('alert-login').style.display = 'none';
-  updateUI();
+    localStorage.setItem('gs_current_user', JSON.stringify(users.at(0)));
+    document.getElementById('alert-login').style.display = 'none';
+    updateUI();
+  } catch (err) {
+    showAlert('alert-login', 'Error: ' + err.message, true);
+  }
 }
 
 function logoutUser() {
@@ -92,7 +124,11 @@ async function adminToggleSub(targetUid, currentSubState) {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
   if (!currentUser || !currentUser.is_admin) return;
 
-  await db.from('gs_users').update({ has_sub: !currentSubState }).eq('uid', targetUid);
+  await api('/gs_users?uid=eq.' + targetUid, {
+    method: 'PATCH',
+    body: { has_sub: !currentSubState }
+  });
+
   if (targetUid === currentUser.uid) {
     updateUI();
   } else {
@@ -108,7 +144,7 @@ async function adminDeleteUser(targetUid) {
   }
   if (!confirm('Удалить пользователя #' + targetUid + '?')) return;
 
-  await db.from('gs_users').delete().eq('uid', targetUid);
+  await api('/gs_users?uid=eq.' + targetUid, { method: 'DELETE' });
   renderAdminUsers();
   updateTotalUsers();
 }
@@ -118,7 +154,7 @@ async function renderAdminUsers() {
   const container = document.getElementById('admin-users-container');
   if (!container || !currentUser || !currentUser.is_admin) return;
 
-  const { data: users } = await db.from('gs_users').select('*').order('uid', { ascending: true });
+  const users = await api('/gs_users?select=*&order=uid.asc');
   if (!users) return;
 
   container.innerHTML = users.map(u => {
@@ -132,7 +168,7 @@ async function renderAdminUsers() {
 
 async function renderThreads() {
   const container = document.getElementById('threads-container');
-  const { data: threads } = await db.from('gs_threads').select('*').order('id', { ascending: false });
+  const threads = await api('/gs_threads?select=*&order=id.desc');
 
   if (!threads || threads.length === 0) {
     container.innerHTML = '<div class="hint-text">Тем пока нет. Создайте первую тему ниже!</div>';
@@ -156,12 +192,15 @@ async function createThread(e) {
   const body = document.getElementById('thread-body').value.trim();
   const now = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
-  await db.from('gs_threads').insert({
-    title: title,
-    author: user.username,
-    uid: user.uid,
-    date: now,
-    posts: new Array({ author: user.username, uid: user.uid, date: now, text: body })
+  await api('/gs_threads', {
+    method: 'POST',
+    body: {
+      title: title,
+      author: user.username,
+      uid: user.uid,
+      date: now,
+      posts: new Array({ author: user.username, uid: user.uid, date: now, text: body })
+    }
   });
 
   document.getElementById('thread-title').value = '';
@@ -171,8 +210,9 @@ async function createThread(e) {
 
 async function openThread(id) {
   activeThreadId = id;
-  const { data: thread } = await db.from('gs_threads').select('*').eq('id', id).maybeSingle();
-  if (!thread) return;
+  const threads = await api('/gs_threads?select=*&id=eq.' + id);
+  if (!threads || threads.length === 0) return;
+  const thread = threads.at(0);
 
   document.getElementById('forum-list-view').style.display = 'none';
   document.getElementById('forum-thread-view').style.display = 'block';
@@ -196,14 +236,18 @@ async function replyThread(e) {
   const user = JSON.parse(localStorage.getItem('gs_current_user'));
   if (!user || !activeThreadId) return;
   const body = document.getElementById('reply-body').value.trim();
-  const { data: thread } = await db.from('gs_threads').select('*').eq('id', activeThreadId).maybeSingle();
-  if (!thread) return;
+  const threads = await api('/gs_threads?select=*&id=eq.' + activeThreadId);
+  if (!threads || threads.length === 0) return;
+  const thread = threads.at(0);
 
   const now = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   const updatedPosts = thread.posts || new Array();
   updatedPosts.push({ author: user.username, uid: user.uid, date: now, text: body });
 
-  await db.from('gs_threads').update({ posts: updatedPosts }).eq('id', activeThreadId);
+  await api('/gs_threads?id=eq.' + activeThreadId, {
+    method: 'PATCH',
+    body: { posts: updatedPosts }
+  });
   document.getElementById('reply-body').value = '';
   openThread(activeThreadId);
 }
@@ -214,14 +258,17 @@ async function generateInvite() {
   const part = () => Math.random().toString(36).substring(2, 6).toUpperCase();
   const code = 'GS-' + part() + '-' + part() + '-' + part();
 
-  await db.from('gs_invites').insert({ code: code, used: false, creator: currentUser.username });
+  await api('/gs_invites', {
+    method: 'POST',
+    body: { code: code, used: false, creator: currentUser.username }
+  });
   renderInvites();
 }
 
 async function renderInvites() {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
   const container = document.getElementById('invites-container');
-  const { data: invites } = await db.from('gs_invites').select('*').eq('creator', currentUser.username);
+  const invites = await api('/gs_invites?select=*&creator=eq.' + encodeURIComponent(currentUser.username));
 
   if (!invites || invites.length === 0) {
     container.innerHTML = '<div class="hint-text" style="margin-top:8px;">Нет созданных инвайтов.</div>';
@@ -237,7 +284,8 @@ async function renderInvites() {
 
 async function downloadLoader() {
   const sessionUser = JSON.parse(localStorage.getItem('gs_current_user'));
-  const { data: freshUser } = await db.from('gs_users').select('*').eq('uid', sessionUser.uid).maybeSingle();
+  const users = await api('/gs_users?select=*&uid=eq.' + sessionUser.uid);
+  const freshUser = users && users.at(0);
 
   if (!freshUser || !freshUser.has_sub) {
     return alert('У вас нет активной подписки (No Sub). Обратитесь к администратору для активации.');
@@ -255,9 +303,11 @@ function escapeHtml(str) {
 }
 
 async function updateTotalUsers() {
-  const { count } = await db.from('gs_users').select('*', { count: 'exact', head: true });
-  const usersCount = 14820 + (count || 0);
-  document.getElementById('total-users').textContent = usersCount.toLocaleString();
+  try {
+    const users = await api('/gs_users?select=uid');
+    const usersCount = 14820 + (users ? users.length : 0);
+    document.getElementById('total-users').textContent = usersCount.toLocaleString();
+  } catch (e) {}
 }
 
 async function updateUI() {
@@ -265,44 +315,49 @@ async function updateUI() {
   const sessionUser = JSON.parse(localStorage.getItem('gs_current_user'));
 
   if (sessionUser) {
-    const { data: currentUser } = await db.from('gs_users').select('*').eq('uid', sessionUser.uid).maybeSingle();
-    if (!currentUser) {
+    try {
+      const users = await api('/gs_users?select=*&uid=eq.' + sessionUser.uid);
+      const currentUser = users && users.at(0);
+      if (!currentUser) {
+        localStorage.removeItem('gs_current_user');
+        return updateUI();
+      }
+      localStorage.setItem('gs_current_user', JSON.stringify(currentUser));
+
+      document.getElementById('nav-guest').style.display = 'none';
+      document.getElementById('nav-user').style.display = 'flex';
+      document.getElementById('nav-admin').style.display = currentUser.is_admin ? 'inline' : 'none';
+
+      document.getElementById('prof-name').textContent = currentUser.username;
+      document.getElementById('prof-uid').textContent = '#' + currentUser.uid;
+      document.getElementById('prof-inviter').textContent = currentUser.invited_by || 'System';
+
+      const profSub = document.getElementById('prof-sub');
+      profSub.textContent = currentUser.has_sub ? 'ACTIVE (Lifetime)' : 'No Sub';
+      profSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
+
+      const sideSub = document.getElementById('side-sub');
+      sideSub.textContent = currentUser.has_sub ? 'Active' : 'None';
+      sideSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
+
+      document.getElementById('side-name').textContent = currentUser.username;
+      document.getElementById('side-uid').textContent = '#' + currentUser.uid;
+      document.getElementById('footer-uid').textContent = 'UID: #' + currentUser.uid + ' (' + currentUser.username + ')';
+
+      renderInvites();
+      renderThreads();
+      renderAdminUsers();
+      switchTab('forum');
+    } catch (e) {
       localStorage.removeItem('gs_current_user');
-      return updateUI();
+      switchTab('login');
     }
-    localStorage.setItem('gs_current_user', JSON.stringify(currentUser));
-
-    document.getElementById('nav-guest').style.display = 'none';
-    document.getElementById('nav-user').style.display = 'flex';
-    document.getElementById('nav-admin').style.display = currentUser.is_admin ? 'inline' : 'none';
-
-    document.getElementById('prof-name').textContent = currentUser.username;
-    document.getElementById('prof-uid').textContent = '#' + currentUser.uid;
-    document.getElementById('prof-inviter').textContent = currentUser.invited_by || 'System';
-
-    const profSub = document.getElementById('prof-sub');
-    profSub.textContent = currentUser.has_sub ? 'ACTIVE (Lifetime)' : 'No Sub';
-    profSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
-
-    const sideSub = document.getElementById('side-sub');
-    sideSub.textContent = currentUser.has_sub ? 'Active' : 'None';
-    sideSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
-
-    document.getElementById('side-name').textContent = currentUser.username;
-    document.getElementById('side-uid').textContent = '#' + currentUser.uid;
-    document.getElementById('footer-uid').textContent = 'UID: #' + currentUser.uid + ' (' + currentUser.username + ')';
-
-    renderInvites();
-    renderThreads();
-    renderAdminUsers();
-    switchTab('forum');
   } else {
     document.getElementById('nav-guest').style.display = 'flex';
     document.getElementById('nav-user').style.display = 'none';
     document.getElementById('nav-admin').style.display = 'none';
-    document.getElementById('footer-uid').textContent = 'Guest Session';
-    switchTab('login');
-  }
+document.getElementById('footer-uid').textContent = 'Guest Session';
+switchTab('login');
 }
-
+}
 updateUI();
