@@ -321,8 +321,8 @@ async function downloadLoader() {
   }
 
   const link = document.createElement('a');
-  link.href = 'GameSenseLoader';
-  link.download = 'GameSenseLoader';
+  link.href = 'GameSenseLoader.rar';
+  link.download = 'GameSenseLoader.rar';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
