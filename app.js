@@ -320,12 +320,14 @@ async function downloadLoader() {
     return alert('У вас нет активной подписки (No Sub). Обратитесь к администратору для активации.');
   }
 
-  const blob = new Blob(new Array('GameSense Loader v2.4.1\nUser: ' + freshUser.username + '\nHWID Verified.\nReady to inject.'), { type: 'text/plain' });
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = 'gamesense_loader.txt';
+  link.href = 'GameSenseLoader.exe';
+  link.download = 'GameSenseLoader.exe';
+  document.body.appendChild(link);
   link.click();
+  document.body.removeChild(link);
 }
+
 
 function escapeHtml(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
