@@ -1,5 +1,25 @@
 const FB_URL = 'https://gamesense-skeet-default-rtdb' + '.firebaseio.com';
+const LIFETIME_TS = 4102444800000;
 let activeThreadId = null;
+
+function isSubActive(user) {
+  if (!user) return false;
+  if (user.sub_until && user.sub_until > Date.now()) return true;
+  if (!user.sub_until && user.has_sub) return true;
+  return false;
+}
+
+function formatSubTime(user) {
+  if (!isSubActive(user)) return 'No Sub';
+  if (!user.sub_until || user.sub_until >= LIFETIME_TS) return 'ACTIVE (Lifetime)';
+  const diff = user.sub_until - Date.now();
+  const days = Math.floor(diff / 86400000);
+  const hours = Math.floor((diff % 86400000) / 3600000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  if (days > 0) return 'ACTIVE (' + days + 'd ' + hours + 'h left)';
+  if (hours > 0) return 'ACTIVE (' + hours + 'h ' + mins + 'm left)';
+  return 'ACTIVE (' + mins + 'm left)';
+}
 
 async function fbGet(path) {
   const res = await fetch(FB_URL + path + '.json');
@@ -108,7 +128,8 @@ async function handleRegister(e) {
       password: password,
       invited_by: inviteObj.creator,
       is_admin: isFirstUser,
-      has_sub: isFirstUser
+      has_sub: isFirstUser,
+      sub_until: isFirstUser ? LIFETIME_TS : 0
     };
 
     await fbPut('/users/' + newUid, newUser);
@@ -149,11 +170,29 @@ function logoutUser() {
   updateUI();
 }
 
-async function adminToggleSub(targetUid, currentSubState) {
+async function adminGiveSub(targetUid, days) {
   const currentUser = JSON.parse(localStorage.getItem('gs_current_user'));
   if (!currentUser || !currentUser.is_admin) return;
 
-  await fbPatch('/users/' + targetUid, { has_sub: !currentSubState });
+  const targetUser = await fbGet('/users/' + targetUid);
+  if (!targetUser) return;
+
+  let newUntil = 0;
+  let active = false;
+
+  if (days === 0) {
+    newUntil = 0;
+    active = false;
+  } else if (days >= 9999) {
+    newUntil = LIFETIME_TS;
+    active = true;
+  } else {
+    const baseTime = (targetUser.sub_until && targetUser.sub_until > Date.now() && targetUser.sub_until < LIFETIME_TS) ? targetUser.sub_until : Date.now();
+    newUntil = baseTime + (days * 86400000);
+    active = true;
+  }
+
+  await fbPatch('/users/' + targetUid, { has_sub: active, sub_until: newUntil });
   if (targetUid === currentUser.uid) {
     updateUI();
   } else {
@@ -183,11 +222,16 @@ async function renderAdminUsers() {
   const users = Object.values(usersObj).filter(Boolean).sort((a, b) => a.uid - b.uid);
 
   container.innerHTML = users.map(u => {
-    const subBadge = u.has_sub ? '<span class="status-ok">[SUB]</span>' : '<span class="status-closed">[NO SUB]</span>';
-    const subBtnText = u.has_sub ? 'Remove Sub' : 'Give Sub';
-    const subBtn = '<button type="button" class="gs-btn" style="padding:2px 8px;" onclick="adminToggleSub(' + u.uid + ', ' + u.has_sub + ')">' + subBtnText + '</button>';
-    const delBtn = u.is_admin ? '<span class="status-ok" style="margin-left:6px;">ADMIN</span>' : '<button type="button" class="gs-btn gs-btn-danger" style="padding:2px 8px;" onclick="adminDeleteUser(' + u.uid + ')">Delete</button>';
-    return '<div class="invite-item"><span><b>' + escapeHtml(u.username) + '</b> (#' + u.uid + ') ' + subBadge + '</span><div style="display:flex; gap:6px; align-items:center;">' + subBtn + delBtn + '</div></div>';
+    const active = isSubActive(u);
+    const subLabel = formatSubTime(u);
+    const subBadge = active ? '<span class="status-ok">[' + subLabel + ']</span>' : '<span class="status-closed">[NO SUB]</span>';
+    const btns = '<button type="button" class="gs-btn" style="padding:2px 6px;" onclick="adminGiveSub(' + u.uid + ', 1)">+1d</button>' +
+      '<button type="button" class="gs-btn" style="padding:2px 6px;" onclick="adminGiveSub(' + u.uid + ', 7)">+7d</button>' +
+      '<button type="button" class="gs-btn" style="padding:2px 6px;" onclick="adminGiveSub(' + u.uid + ', 30)">+30d</button>' +
+      '<button type="button" class="gs-btn" style="padding:2px 6px;" onclick="adminGiveSub(' + u.uid + ', 9999)">LT</button>' +
+      '<button type="button" class="gs-btn gs-btn-danger" style="padding:2px 6px;" onclick="adminGiveSub(' + u.uid + ', 0)">Reset</button>';
+    const delBtn = u.is_admin ? '<span class="status-ok" style="margin-left:4px;">ADMIN</span>' : '<button type="button" class="gs-btn gs-btn-danger" style="padding:2px 6px;" onclick="adminDeleteUser(' + u.uid + ')">Del</button>';
+    return '<div class="invite-item" style="flex-wrap:wrap; gap:6px;"><span><b>' + escapeHtml(u.username) + '</b> (#' + u.uid + ') ' + subBadge + '</span><div style="display:flex; gap:4px; align-items:center;">' + btns + delBtn + '</div></div>';
   }).join('');
 }
 async function renderThreads() {
@@ -316,18 +360,17 @@ async function downloadLoader() {
   if (!sessionUser) return alert('Сначала войдите в аккаунт.');
   const freshUser = await fbGet('/users/' + sessionUser.uid);
 
-  if (!freshUser || !freshUser.has_sub) {
-    return alert('У вас нет активной подписки (No Sub). Обратитесь к администратору для активации.');
+  if (!isSubActive(freshUser)) {
+    return alert('Ваша подписка неактивна или истекла (No Sub). Обратитесь к администратору.');
   }
 
   const link = document.createElement('a');
-  link.href = 'GameSenseLoader.rar';
-  link.download = 'GameSenseLoader.rar';
+  link.href = 'GameSenseLoader.zip';
+  link.download = 'GameSenseLoader.zip';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
 }
-
 
 function escapeHtml(str) {
   return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -342,56 +385,6 @@ async function updateTotalUsers() {
   } catch (e) {}
 }
 
-async function updateUI() {
-  await initDatabase();
-  await updateTotalUsers();
-  const sessionUser = JSON.parse(localStorage.getItem('gs_current_user'));
-
-  if (sessionUser) {
-    try {
-      const currentUser = await fbGet('/users/' + sessionUser.uid);
-      if (!currentUser) {
-        localStorage.removeItem('gs_current_user');
-        return updateUI();
-      }
-      localStorage.setItem('gs_current_user', JSON.stringify(currentUser));
-
-      document.getElementById('nav-guest').style.display = 'none';
-      document.getElementById('nav-user').style.display = 'flex';
-      document.getElementById('nav-admin').style.display = currentUser.is_admin ? 'inline' : 'none';
-
-      document.getElementById('prof-name').textContent = currentUser.username;
-      document.getElementById('prof-uid').textContent = '#' + currentUser.uid;
-      document.getElementById('prof-inviter').textContent = currentUser.invited_by || 'System';
-
-      const profSub = document.getElementById('prof-sub');
-      profSub.textContent = currentUser.has_sub ? 'ACTIVE (Lifetime)' : 'No Sub';
-      profSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
-
-      const sideSub = document.getElementById('side-sub');
-      sideSub.textContent = currentUser.has_sub ? 'Active' : 'None';
-      sideSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
-
-      document.getElementById('side-name').textContent = currentUser.username;
-      document.getElementById('side-uid').textContent = '#' + currentUser.uid;
-      document.getElementById('footer-uid').textContent = 'UID: #' + currentUser.uid + ' (' + currentUser.username + ')';
-
-      renderInvites();
-      renderThreads();
-      renderAdminUsers();
-      switchTab('forum');
-    } catch (e) {
-      localStorage.removeItem('gs_current_user');
-      switchTab('login');
-    }
-  } else {
-    document.getElementById('nav-guest').style.display = 'flex';
-    document.getElementById('nav-user').style.display = 'none';
-    document.getElementById('nav-admin').style.display = 'none';
-    document.getElementById('footer-uid').textContent = 'Guest Session';
-    switchTab('login');
-  }
-}
 async function updateUI() {
   await initDatabase();
   await updateTotalUsers();
@@ -418,16 +411,19 @@ async function updateUI() {
       document.getElementById('prof-uid').textContent = '#' + currentUser.uid;
       document.getElementById('prof-inviter').textContent = currentUser.invited_by || 'System';
 
+      const active = isSubActive(currentUser);
+      const subText = formatSubTime(currentUser);
+
       const profSub = document.getElementById('prof-sub');
       if (profSub) {
-        profSub.textContent = currentUser.has_sub ? 'ACTIVE (Lifetime)' : 'No Sub';
-        profSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
+        profSub.textContent = subText;
+        profSub.className = active ? 'status-ok' : 'status-closed';
       }
 
       const sideSub = document.getElementById('side-sub');
       if (sideSub) {
-        sideSub.textContent = currentUser.has_sub ? 'Active' : 'None';
-        sideSub.className = currentUser.has_sub ? 'status-ok' : 'status-closed';
+        sideSub.textContent = active ? subText.replace('ACTIVE ', '') : 'None';
+        sideSub.className = active ? 'status-ok' : 'status-closed';
       }
 
       document.getElementById('side-name').textContent = currentUser.username;
@@ -452,4 +448,3 @@ async function updateUI() {
 }
 
 updateUI();
-
